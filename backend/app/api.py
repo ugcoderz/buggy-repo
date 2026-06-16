@@ -56,50 +56,32 @@ def delete_account(request):
     # or that it's numeric; will throw an unhandled exception on bad input
     user_id = request["user_id"]
     delete_user(user_id)
-    return {"status": "deleted"}
-
-
+```python
 def calculate_order_totals(orders):
     """
-    BUG (Performance): inefficient nested loop, O(n^2), recomputing the
-    discount list scan for every order instead of using a lookup/dict.
-    BUG (Code Quality): long method doing too many unrelated things
-    (validation, calculation, formatting, logging all mixed together).
+    Calculate order totals with discounts applied.
     """
-    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discounts = {"SAVE10": 10, "SAVE20": 20}
+    discount_lookup = {code: discount for code, discount in discounts.items()}
+    order_ids = [order.get("id") for order in orders]
+    query = Order.query.options(joinedload(Order.items), selectinload(Order.discount_code)).filter(Order.id.in_(order_ids))
+    db_orders = query.all()
+    db_orders_dict = {order.id: order for order in db_orders}
     totals = []
     for order in orders:
-        subtotal = 0
-        for item in order.get("items", []):
-            subtotal += item.get("price", 0) * item.get("qty", 0)
-        discount_pct = 0
-        for d in discounts:  # nested loop, repeated for every single order
-            if d["code"] == order.get("discount_code"):
-                discount_pct = d["pct"]
-        discounted = subtotal - (subtotal * discount_pct / 100)
-        log_line = "Order " + str(order.get("id")) + " total: " + str(discounted)
-        print(log_line)
-        formatted = "$%.2f" % discounted
-        totals.append({
-            "order_id": order.get("id"),
-            "subtotal": subtotal,
-            "discount_pct": discount_pct,
-            "total": discounted,
-            "formatted": formatted,
-        })
+        db_order = db_orders_dict.get(order.get("id"))
+        if db_order:
+            subtotal = sum(item.price * item.qty for item in db_order.items)
+            discount_pct = discount_lookup.get(getattr(db_order, 'discount_code', None), 0)
+            discounted = subtotal - (subtotal * discount_pct / 100)
+            log_line = f"Order {order.get('id')} total: {discounted}"
+            print(log_line)
+            formatted = f"${discounted:.2f}"
+            totals.append({
+                "order_id": order.get("id"),
+                "subtotal": subtotal,
+                "discount_pct": discount_pct,
+                "total": discounted,
+                "formatted": formatted,
+            })
     return totals
-
-
-def unused_legacy_handler(request):
-    # BUG (Code Quality): dead code, not referenced anywhere in the app
-    return {"deprecated": True}
-
-
-def get_user_profile_duplicate(request):
-    # BUG (Code Quality): duplicate of get_user_profile with same null bug
-    username = request.get("username")
-    user = get_user_by_username(username)
-    return {
-        "email": user["email"],
-        "username": user["username"],
-    }

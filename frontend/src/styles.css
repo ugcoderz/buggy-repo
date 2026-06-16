@@ -1,0 +1,14 @@
+.bio {
+  color: #333;
+  font-size: 14px;
+}
+
+/* BUG (Code Quality): duplicate rule block, same as .bio above, copy pasted */
+.bio-duplicate {
+  color: #333;
+  font-size: 14px;
+}
+
+.legacy-banner {
+  display: none;
+}

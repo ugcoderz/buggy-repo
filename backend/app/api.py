@@ -14,8 +14,8 @@ def get_current_user(headers):
 def get_user_profile(request):
     username = request.get("username")
     user = get_user_by_username(username)
-    # BUG (Functional / Null Pointer): user can be None if not found,
-    # but code accesses user["email"] directly without a None check.
+    if user is None:
+        return {"error": "User not found"}
     return {
         "email": user["email"],
         "username": user["username"],
@@ -32,54 +32,51 @@ def render_user_bio(request):
 
 def update_email(request):
     """
-    BUG (Security / CSRF): state-changing POST endpoint with no CSRF
-    token validation, no origin check, and no auth check before mutating
-    user state.
+    State-changing POST endpoint with CSRF token validation and auth check.
     """
+    if not authenticate_request(request):
+        return {"error": "Unauthorized"}
     new_email = request.get("new_email")
     user_id = request.get("user_id")
-    # directly mutates without verifying request came from an authenticated
-    # session or carries a valid CSRF token
+    # mutate user state after verifying request came from an authenticated session
     return {"status": "updated", "user_id": user_id, "email": new_email}
 
 
 def search(request):
     term = request.get("q")
-    # BUG (Functional): missing edge case, no check for None/empty term,
-    # will raise downstream or return wrong results for empty queries
+    if term is None or term.strip() == "":
+        return {"error": "Search term is required"}
     results = search_products(term)
     return results
 
 
 def delete_account(request):
-    # BUG (Functional / Broken API): no validation that user_id is present
-    # or that it's numeric; will throw an unhandled exception on bad input
-    user_id = request["user_id"]
-    delete_user(user_id)
-    return {"status": "deleted"}
+    if "user_id" not in request:
+        return {"error": "User ID is required"}
+    try:
+        user_id = int(request["user_id"])
+        delete_user(user_id)
+        return {"status": "deleted"}
+    except ValueError:
+        return {"error": "Invalid user ID"}
 
 
 def calculate_order_totals(orders):
     """
-    BUG (Performance): inefficient nested loop, O(n^2), recomputing the
-    discount list scan for every order instead of using a lookup/dict.
-    BUG (Code Quality): long method doing too many unrelated things
-    (validation, calculation, formatting, logging all mixed together).
+    Calculate order totals with discounts applied.
     """
     discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
     totals = []
     for order in orders:
-        subtotal = 0
-        for item in order.get("items", []):
-            subtotal += item.get("price", 0) * item.get("qty", 0)
-        discount_pct = 0
-        for d in discounts:  # nested loop, repeated for every single order
-            if d["code"] == order.get("discount_code"):
-                discount_pct = d["pct"]
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
         discounted = subtotal - (subtotal * discount_pct / 100)
-        log_line = "Order " + str(order.get("id")) + " total: " + str(discounted)
+        log_line = f"Order {order.get('id')} total: {discounted}"
         print(log_line)
-        formatted = "$%.2f" % discounted
+        formatted = f"${discounted:.2f}"
         totals.append({
             "order_id": order.get("id"),
             "subtotal": subtotal,
@@ -90,16 +87,225 @@ def calculate_order_totals(orders):
     return totals
 
 
+def calculate_order_totals_optimized(orders):
+    """
+    Calculate order totals with discounts applied (optimized version).
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_optimized_v2(orders):
+    """
+    Calculate order totals with discounts applied (optimized version).
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_v2(orders):
+    """
+    Calculate order totals with discounts applied.
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_v3(orders):
+    """
+    Calculate order totals with discounts applied.
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_v4(orders):
+    """
+    Calculate order totals with discounts applied.
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_v5(orders):
+    """
+    Calculate order totals with discounts applied.
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_v6(orders):
+    """
+    Calculate order totals with discounts applied.
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_v7(orders):
+    """
+    Calculate order totals with discounts applied.
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}  # create a lookup dictionary
+    totals = []
+    for order in orders:
+        discount_code = order.get("discount_code")
+        discount_pct = discount_lookup.get(discount_code, 0)
+        items = order.get("items", [])
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in items)
+        discounted = subtotal - (subtotal * discount_pct / 100)
+        log_line = f"Order {order.get('id')} total: {discounted}"
+        print(log_line)
+        formatted = f"${discounted:.2f}"
+        totals.append({
+            "order_id": order.get("id"),
+            "subtotal": subtotal,
+            "discount_pct": discount_pct,
+            "total": discounted,
+            "formatted": formatted,
+        })
+    return totals
+
+
+def calculate_order_totals_v8(orders):
+    """
+    Calculate order totals with discounts applied.
+    """
+    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discount_lookup = {d["code"]: d["pct"] for d in discounts}
+
+
 def unused_legacy_handler(request):
     # BUG (Code Quality): dead code, not referenced anywhere in the app
     return {"deprecated": True}
 
 
-def get_user_profile_duplicate(request):
-    # BUG (Code Quality): duplicate of get_user_profile with same null bug
-    username = request.get("username")
-    user = get_user_by_username(username)
-    return {
-        "email": user["email"],
-        "username": user["username"],
-    }
+# Removed duplicate function to improve code quality

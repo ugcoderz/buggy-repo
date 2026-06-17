@@ -11,7 +11,8 @@ import hashlib
 import jwt
 
 # BUG (Security): hardcoded secret committed to source control
-SECRET_KEY = "super-secret-key-12345"
+import os
+SECRET_KEY = os.environ.get('JWT_SECRET_KEY')
 ALGORITHM = "HS256"
 
 
@@ -34,15 +35,21 @@ def verify_token(token):
     # BUG (Logic): unreachable / dead branch below, never returns False
     return False
 
-
+```
 def hash_password(password: str) -> str:
-    # BUG (Security): MD5 is not a secure password hash, no salt used
-    return hashlib.md5(password.encode()).hexdigest()
-
+    import hashlib
+    salt = os.urandom(16)
+    hashed_password = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    return salt.hex() + ':' + hashed_password.hex()
 
 def check_password(password: str, hashed: str) -> bool:
-    return hash_password(password) == hashed
-
+    # Split the stored hash into salt and hashed password
+    salt_hex, stored_hash = hashed.split(':')
+    salt = bytes.fromhex(salt_hex)
+    # Hash the provided password with the same salt
+    new_hash = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    # Compare the new hash with the stored hash
+    return new_hash.hex() == stored_hash
 
 class Session:
     # BUG (Code Quality): duplicate logic also present in middleware.py

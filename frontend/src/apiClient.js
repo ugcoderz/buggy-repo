@@ -1,5 +1,7 @@
 // BUG (Security): hardcoded API key committed to source
-const API_KEY = "sk_live_51HZ9fakeKeyDoNotUse0000000000";
+import { loadStripe } from '@stripe/stripe-js';
+const stripe = loadStripe(process.env.STRIPE_API_KEY);
+const API_KEY = process.env.STRIPE_API_KEY;
 const BASE_URL = "https://api.example.com";
 
 export async function fetchUser(userId) {

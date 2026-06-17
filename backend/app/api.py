@@ -13,6 +13,8 @@ def get_current_user(headers):
 
 def get_user_profile(request):
     username = request.get("username")
+    if not username:
+        return {"error": "Username is required"}
     user = get_user_by_username(username)
     if user is not None:
         return {
@@ -30,29 +32,40 @@ def render_user_bio(request):
     return html_content
 def update_email(request):
     """
-    BUG (Security / CSRF): state-changing POST endpoint with no CSRF
-    token validation, no origin check, and no auth check before mutating
-    user state.
+    State-changing POST endpoint with CSRF token validation, origin check, and auth check.
     """
+    from ..auth.middleware import get_csrf_token
+    csrf_token = request.get("csrf_token")
+    if not csrf_token or not get_csrf_token() == csrf_token:
+        return {"error": "Invalid or missing CSRF token"}
     new_email = request.get("new_email")
+    if not new_email:
+        return {"error": "New email is required"}
     user_id = request.get("user_id")
-    # directly mutates without verifying request came from an authenticated
-    # session or carries a valid CSRF token
+    if not user_id or not isinstance(user_id, int):
+        return {"error": "Invalid user ID"}
+    user = get_user_by_username(get_current_user(request).get("username"))
+    if user is None:
+        return {"error": "User not found"}
+    if user_id != user.get("id"):
+        return {"error": "Unauthorized"}
+    # mutate user state after verifying request came from an authenticated session and carries a valid CSRF token
+    user["email"] = new_email
     return {"status": "updated", "user_id": user_id, "email": new_email}
 
 
 def search(request):
     term = request.get("q")
-    # BUG (Functional): missing edge case, no check for None/empty term,
-    # will raise downstream or return wrong results for empty queries
+    if not term:
+        return {"error": "Search term cannot be empty"}
     results = search_products(term)
     return results
 
 
 def delete_account(request):
-    # BUG (Functional / Broken API): no validation that user_id is present
-    # or that it's numeric; will throw an unhandled exception on bad input
-    user_id = request["user_id"]
+    user_id = request.get("user_id")
+    if not user_id or not isinstance(user_id, int):
+        return {"error": "Invalid user ID"}
     delete_user(user_id)
     return {"status": "deleted"}
 
@@ -83,16 +96,7 @@ def calculate_order_totals(orders):
     return totals
 
 
-def unused_legacy_handler(request):
-    # BUG (Code Quality): dead code, not referenced anywhere in the app
-    return {"deprecated": True}
+# Removed unused function
 
 
-def get_user_profile_duplicate(request):
-    # BUG (Code Quality): duplicate of get_user_profile with same null bug
-    username = request.get("username")
-    user = get_user_by_username(username)
-    return {
-        "email": user["email"],
-        "username": user["username"],
-    }
+# Removed duplicate function

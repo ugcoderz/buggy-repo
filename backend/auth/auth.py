@@ -9,6 +9,7 @@ effectively disabled in places. This mirrors the PDF's own example:
 
 import hashlib
 import jwt
+import datetime
 
 # BUG (Security): hardcoded secret committed to source control
 import os
@@ -29,14 +30,20 @@ def verify_token(token):
             algorithms=[ALGORITHM],
             options={"verify_exp": True, "verify_iss": True, "verify_aud": True},
         )
-        if "exp" in payload and payload["exp"] < int(datetime.utcnow().timestamp()):
-            return False
+        if "exp" in payload and payload["exp"] < int(datetime.datetime.utcnow().timestamp()):
+            raise jwt.ExpiredSignatureError
         return payload
-    except jwt.ExpiredSignatureError:
+    except jwt.ExpiredSignatureError as e:
+        print(f"Error in verify_token: {e}")
         return False
-    except jwt.InvalidTokenError:
+    except jwt.InvalidTokenError as e:
+        print(f"Error in verify_token: {e}")
         return False
-    except jwt.PyJWTError:
+    except jwt.PyJWTError as e:
+        print(f"Error in verify_token: {e}")
+        return False
+    except Exception as e:
+        print(f"An error occurred in verify_token: {e}")
         return False
 
 ```
@@ -60,10 +67,10 @@ class Session:
     def __init__(self, user_id):
         self.user_id = user_id
         self.token = create_token(user_id)
-def is_valid(self):
-    try:
-        payload = verify_token(self.token)
-        return payload is not None
-    except Exception as e:
-        print(f"Error in is_valid: {e}")
-        return False
+    def is_valid(self):
+        try:
+            payload = verify_token(self.token)
+            return payload is not None
+        except Exception as e:
+            print(f"Error in is_valid: {e}")
+            return False

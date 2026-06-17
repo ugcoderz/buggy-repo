@@ -8,22 +8,11 @@ from .auth import SECRET_KEY
 # No changes needed here, but an unused import was previously removed.
 
 
+from .auth import verify_token
+
 def authenticate_request(headers):
     token = headers.get("Authorization", "").replace("Bearer ", "")
-
-    # BUG (Code Quality): duplicate of verify_token logic from auth.py,
-    # re-implemented here instead of reused
-    import jwt
-    decoded = jwt.decode(
-        token,
-        SECRET_KEY,
-        algorithms=["HS256"],
-        options={"verify_exp": False},  # BUG (Security): expiry bypass, again
-    )
-
-    if decoded:
-        return decoded
-    return None
+    return verify_token(token)
 
 
 def require_auth(handler):

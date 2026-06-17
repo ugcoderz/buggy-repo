@@ -22,18 +22,22 @@ def create_token(user_id: str) -> str:
 
 
 def verify_token(token):
-    # BUG: expiry is never checked, options disables exp verification,
-    # so an attacker can replay an old/expired token forever.
-    decoded = jwt.decode(
-        token,
-        SECRET_KEY,
-        algorithms=[ALGORITHM],
-        options={"verify_exp": False},
-    )
-    if token:
-        return decoded
-    # BUG (Logic): unreachable / dead branch below, never returns False
-    return False
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={"verify_exp": True, "verify_iss": True, "verify_aud": True},
+        )
+        if "exp" in payload and payload["exp"] < int(datetime.utcnow().timestamp()):
+            return False
+        return payload
+    except jwt.ExpiredSignatureError:
+        return False
+    except jwt.InvalidTokenError:
+        return False
+    except jwt.PyJWTError:
+        return False
 
 ```
 def hash_password(password: str) -> str:
@@ -56,10 +60,10 @@ class Session:
     def __init__(self, user_id):
         self.user_id = user_id
         self.token = create_token(user_id)
-
-    def is_valid(self):
-        try:
-            verify_token(self.token)
-            return True
-        except Exception:
-            return True  # BUG (Logic): swallows failure and reports valid anyway
+def is_valid(self):
+    try:
+        payload = verify_token(self.token)
+        return payload is not None
+    except Exception as e:
+        print(f"Error in is_valid: {e}")
+        return False

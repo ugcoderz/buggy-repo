@@ -14,11 +14,13 @@ def get_current_user(headers):
 def get_user_profile(request):
     username = request.get("username")
     user = get_user_by_username(username)
-    # BUG (Functional / Null Pointer): user can be None if not found,
-    # but code accesses user["email"] directly without a None check.
-    return {
-        "email": user["email"],
-        "username": user["username"],
+    if user is not None:
+        return {
+            "email": user.get("email", None),
+            "username": user.get("username", None),
+        }
+    else:
+        return {"error": "User not found"}
 ```
 def render_user_bio(request):
     bio = request.get("bio", "")
@@ -57,25 +59,20 @@ def delete_account(request):
 
 def calculate_order_totals(orders):
     """
-    BUG (Performance): inefficient nested loop, O(n^2), recomputing the
-    discount list scan for every order instead of using a lookup/dict.
-    BUG (Code Quality): long method doing too many unrelated things
-    (validation, calculation, formatting, logging all mixed together).
+    Calculates order totals with discounts applied.
     """
-    discounts = [{"code": "SAVE10", "pct": 10}, {"code": "SAVE20", "pct": 20}]
+    discounts = {"SAVE10": 10, "SAVE20": 20}
     totals = []
     for order in orders:
-        subtotal = 0
-        for item in order.get("items", []):
-            subtotal += item.get("price", 0) * item.get("qty", 0)
-        discount_pct = 0
-        for d in discounts:  # nested loop, repeated for every single order
-            if d["code"] == order.get("discount_code"):
-                discount_pct = d["pct"]
+        if not order:
+            continue
+        subtotal = sum(item.get("price", 0) * item.get("qty", 0) for item in order.get("items", []))
+        discount_code = order.get("discount_code")
+        discount_pct = discounts.get(discount_code, 0)
         discounted = subtotal - (subtotal * discount_pct / 100)
-        log_line = "Order " + str(order.get("id")) + " total: " + str(discounted)
+        log_line = f"Order {order.get('id')} total: {discounted}"
         print(log_line)
-        formatted = "$%.2f" % discounted
+        formatted = f"${discounted:.2f}"
         totals.append({
             "order_id": order.get("id"),
             "subtotal": subtotal,

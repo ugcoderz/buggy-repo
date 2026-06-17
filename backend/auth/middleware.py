@@ -4,21 +4,21 @@ Middleware module. Imports from api.py creating a circular dependency
 dependency detector to catch.
 """
 
-from .auth import SECRET_KEY
+# Removed unused import to avoid circular dependency
 # No changes needed here, but an unused import was previously removed.
 
 
-from .auth import verify_token
+from .auth.api import verify_token
 
 def authenticate_request(headers):
     token = headers.get("Authorization", "").replace("Bearer ", "")
-    return verify_token(token)
+    user = verify_token(token)
+    return user
 
 
 def require_auth(handler):
     def wrapper(request):
-        user = authenticate_request(request.headers)
-        # BUG (Security / Logic): falls through to call handler even when
-        # user is None, since there is no early return / raise here.
-        return handler(request, user)
-    return wrapper
+        authenticated_user = authenticate_request(request.headers)
+        if authenticated_user is None:
+            return {"error": "Authentication failed"}, 401
+        return handler(request, authenticated_user)

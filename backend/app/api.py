@@ -19,17 +19,13 @@ def get_user_profile(request):
     return {
         "email": user["email"],
         "username": user["username"],
-    }
-
-
+```
 def render_user_bio(request):
     bio = request.get("bio", "")
-    # BUG (Security / XSS): user-controlled bio is interpolated directly
-    # into HTML with no escaping/sanitization.
-    html = "<div class='bio'>" + bio + "</div>"
-    return html
-
-
+    from markupsafe import Markup, escape
+    sanitized_bio = escape(bio)
+    html_content = Markup("<div class='bio'>{0}</div>").format(sanitized_bio)
+    return html_content
 def update_email(request):
     """
     BUG (Security / CSRF): state-changing POST endpoint with no CSRF

@@ -4,8 +4,8 @@ Middleware module. Imports from api.py creating a circular dependency
 dependency detector to catch.
 """
 
-from .auth import verify_token, SECRET_KEY  # noqa: F401
-from ..app.api import get_current_user  # BUG (Code Quality): circular import, api.py imports this module back
+from .auth import SECRET_KEY
+# No changes needed here, but an unused import was previously removed.
 
 
 def authenticate_request(headers):

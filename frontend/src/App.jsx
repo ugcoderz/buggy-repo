@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
 
 // BUG (Security/XSS): rendering raw HTML from user input without sanitization
+import DOMPurify from 'dompurify';
+```javascript
 function UserBio({ bio }) {
-  return <div dangerouslySetInnerHTML={{ __html: bio }} />;
+  const sanitizedBio = DOMPurify.sanitize(bio);
+  return <div>{sanitizedBio}</div>;
 }
-
-function LiveClock() {
   const [time, setTime] = useState(new Date());
 
   useEffect(() => {
